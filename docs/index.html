@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>장기이평선 눌림 반등 레이더 · S&P 500</title>
+<style>
+:root{--bg:#f4f5f1;--card:#fff;--ink:#1c1d1a;--mute:#73746c;--line:#e2e3dc;--ok:#1f7a4d;--bad:#b3261e;--warn:#8a6500;--acc:#2c4f7c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+@media (min-width:700px){body{zoom:1.25}}
+@media (min-width:1400px){body{zoom:1.4}}
+header,main,footer{max-width:760px;margin:auto}
+header{padding:18px 16px 4px}
+h1{font-size:20px;margin:0}
+h2{font-size:16px;margin:22px 4px 6px;display:flex;justify-content:space-between;align-items:baseline}
+h2 small{font-weight:400;color:var(--mute);font-size:12.5px}
+.sub{color:var(--mute);font-size:13px}
+main{padding:0 12px 30px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px 14px;margin:10px 0}
+.note{font-size:12.5px;color:var(--mute)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:8px 0}
+.top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.tk{font-weight:700;font-size:17px}.tk a{color:inherit;text-decoration:none}
+.nm{color:var(--mute);font-size:13px}
+.big{font-weight:800;font-size:16px;white-space:nowrap}
+.pos{color:var(--ok)}.neg{color:var(--bad)}
+.badges{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.b{font-size:12px;border-radius:8px;padding:3px 7px;background:#efefe9}
+.b.ok{color:var(--ok);background:#e6f2eb}.b.bad{color:var(--bad);background:#f8e5e3}.b.warn{color:var(--warn);background:#fbf1cf}
+.b.st{color:#fff;background:var(--acc);font-weight:700}
+.plan{font-size:13.5px;margin-top:8px;padding:7px 10px;background:#e9eff7;border-radius:9px;color:#1d3553}
+.px{font-size:13px;color:var(--mute);margin-top:4px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
+.grid div{background:#f3f4ef;border-radius:9px;padding:6px 4px;text-align:center}
+.grid b{display:block;font-size:15px}.grid span{font-size:11.5px;color:var(--mute)}
+table{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+td,th{padding:5px 4px;border-bottom:1px solid var(--line);text-align:right}
+td:first-child,th:first-child{text-align:left}
+th{color:var(--mute);font-weight:500}
+.empty{text-align:center;color:var(--mute);padding:16px 8px;font-size:14px}
+.tabs{display:flex;gap:6px;margin:12px 0 0;flex-wrap:wrap}
+.tabs button{font:inherit;font-size:14px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 14px;cursor:pointer}
+.tabs button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+footer{padding:0 16px 30px;font-size:12px;color:var(--mute)}
+</style>
+</head>
+<body>
+<header>
+  <h1>장기이평선 눌림 반등 레이더</h1>
+  <div class="sub">S&P 500 · 몇 달 크게 오른 종목이 상승 중인 장기이평선에 처음 닿을 때 · <span id="upd">불러오는 중…</span></div>
+  <div class="tabs" id="tabs"></div>
+</header>
+<main id="main"><div class="empty">불러오는 중…</div></main>
+<footer>
+  과거 검증(2021~2026, 지금의 S&P 500 종목 기준) 결과이며 실제 성과는 이보다 낮을 수 있습니다. 투자 권유가 아니라 조건 검색 결과입니다.
+  변동이 큰 종목이 많으니 한 종목 비중을 작게 하세요. 수익률에는 수수료가 빠져 있습니다(검증 성적은 왕복 0.2% 차감).
+</footer>
+<script>
+const $ = (s) => document.querySelector(s);
+const fmt = (v, d = 2) => v == null ? "-" : Number(v).toLocaleString("en-US", {minimumFractionDigits: d, maximumFractionDigits: d});
+const pct = (v, d = 1) => v == null ? "-" : `<span class="${v >= 0 ? "pos" : "neg"}">${v >= 0 ? "+" : ""}${fmt(v, d)}%</span>`;
+const yahoo = (s) => `https://finance.yahoo.com/quote/${s}`;
+const kst = (iso) => iso ? new Date(iso).toLocaleString("ko-KR", {timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit"}) : "-";
+let D = null, LIVE = {q: {}}, cur = localStorage.getItem("mp_tab") || "ma60";
+
+async function getJSON(u, def) {
+  try { const r = await fetch(u + "?t=" + Date.now()); return r.ok ? await r.json() : def; } catch (e) { return def; }
+}
+
+function head(r) {
+  return `<div class="top"><div><span class="tk"><a href="${yahoo(r.s)}" target="_blank">${r.s}</a></span>
+    <span class="nm">${r.name || ""}${r.sec ? " · " + r.sec : ""}</span></div>`;
+}
+function livePx(s) {
+  const q = LIVE.q && LIVE.q[s];
+  return q ? `<div class="px">현재가 $${fmt(q[0])} · ${q[2]} ${q[1]} (뉴욕)</div>` : "";
+}
+
+function cardWait(r, st) {
+  const R = st.rule;
+  return `<div class="card">${head(r)}<span class="b st">내일 시가 매수</span></div>
+    <div class="badges"><span class="b">신호일 ${r.d}</span><span class="b">종가 $${fmt(r.c)}</span>
+      <span class="b">${st.ma}일선 $${fmt(r.ma)}</span><span class="b ok">4개월 +${fmt(r.up, 0)}%</span></div>
+    <div class="plan">다음 거래일 <b>시가에 매수</b> → 매수가 <b>+${R.tp}%</b>에 익절 ·
+      종가가 ${st.ma}일선 아래 ${R.sl}%(지금 기준 $${fmt(r.sl_ref)}) 밑이면 손절 · 최대 ${R.hold}거래일<br>
+      <span class="note">익절가 참고: 오늘 종가로 사면 $${fmt(r.tp_ref)}</span></div>${livePx(r.s)}</div>`;
+}
+
+function cardHold(r, st) {
+  const q = LIVE.q && LIVE.q[r.s];
+  const now = q ? q[0] : r.px, ret = r.buy ? (now / r.buy - 1) * 100 : r.ret;
+  const toTp = (r.tp / now - 1) * 100, toSl = r.sl ? (r.sl / now - 1) * 100 : null;
+  return `<div class="card">${head(r)}<span class="big">${pct(ret)}</span></div>
+    <div class="badges"><span class="b st">보유 ${r.days}일째 · ${r.left}일 남음</span>
+      <span class="b">매수 $${fmt(r.buy)} (${r.d} 신호)</span>
+      <span class="b ok">익절 $${fmt(r.tp)} (${pct(toTp)} 남음)</span>
+      ${r.sl ? `<span class="b bad">손절선 $${fmt(r.sl)} 종가 기준 (${pct(toSl)})</span>` : ""}</div>
+    <div class="px">${q ? `현재가 $${fmt(q[0])} · ${q[2]} ${q[1]} (뉴욕)` : `종가 $${fmt(r.px)}`} · ${st.ma}일선 $${fmt(r.ma_now)}</div></div>`;
+}
+
+function cardWatch(r, st) {
+  return `<div class="card">${head(r)}<span class="big neg">${fmt(r.need, 1)}%</span></div>
+    <div class="badges"><span class="b">종가 $${fmt(r.c)}</span><span class="b">${st.ma}일선 $${fmt(r.ma)} (위 ${fmt(r.gap, 1)}%)</span>
+      <span class="b warn">저가가 $${fmt(r.touch)} 이하로 오면 신호</span><span class="b ok">4개월 +${fmt(r.up, 0)}%</span></div>${livePx(r.s)}</div>`;
+}
+
+function render() {
+  const st = D.strategies.find((x) => x.id === cur) || D.strategies[0];
+  cur = st.id;
+  $("#tabs").innerHTML = D.strategies.map((x) => `<button class="${x.id === cur ? "on" : ""}" data-id="${x.id}">${x.name}</button>`).join("");
+  document.querySelectorAll("#tabs button").forEach((b) => b.onclick = () => { cur = b.dataset.id; localStorage.setItem("mp_tab", cur); render(); });
+  const R = st.rule, B = st.bt;
+  const wait = st.recent.filter((r) => r.st === "대기");
+  const hold = st.recent.filter((r) => r.st === "보유");
+  const done = st.recent.filter((r) => !["대기", "보유"].includes(r.st));
+  const ls = st.live_summary;
+  let h = `<div class="panel"><b>규칙</b> · 최근 4개월 <b>+${R.runup}% 이상</b> 오르고 그동안 대부분 ${st.ma}일선 위에 있던 종목이,
+      올라가는 ${st.ma}일선에 <b>처음</b> 내려와 닿은 날(저가가 이평선 +1% 이내, 종가는 -3% 위) →
+      다음 날 시가 매수, <b>+${R.tp}% 익절</b> / 종가가 이평선 <b>-${R.sl}%</b> 이탈 시 손절 / 최대 <b>${R.hold}거래일</b>
+    <div class="grid"><div><b>${B.trades}번</b><span>과거 거래</span></div><div><b>${B.win}%</b><span>승률</span></div>
+      <div><b class="pos">+${B.avg}%</b><span>1번 평균</span></div><div><b class="pos">+${B.excess}%p</b><span>S&P보다</span></div></div>
+    <div class="note" style="margin-top:6px">2021~2026 검증 · 평균 ${B.days}일 보유 · 손익비 ${B.pf} · 플러스 연도 ${B.years} · 전반기 +${B.h1}% / 후반기 +${B.h2}%</div></div>`;
+
+  h += `<h2>내일 매수 신호 <small>${D.last} 장 마감 기준</small></h2>`;
+  h += wait.length ? wait.map((r) => cardWait(r, st)).join("") : `<div class="empty">오늘 신호 없음 · 신호는 드물게 나옵니다(1년 평균 ${Math.round(B.trades / 6)}번 안팎)</div>`;
+  h += `<h2>보유 중 <small>최근 신호를 규칙대로 샀다면</small></h2>`;
+  h += hold.length ? hold.map((r) => cardHold(r, st)).join("") : `<div class="empty">보유 중인 신호 없음</div>`;
+  h += `<h2>관심 종목 <small>하루 이만큼 빠지면 신호</small></h2>`;
+  h += st.watch.length ? st.watch.slice(0, 25).map((r) => cardWatch(r, st)).join("")
+    : `<div class="empty">조건에 맞는 종목 없음</div>`;
+  h += `<h2>최근 결과 <small>최근 약 6개월 신호${ls ? ` · ${ls.n}건 승률 ${ls.win}% · 평균 ${pct(ls.avg)}` : ""}</small></h2>`;
+  h += done.length ? `<div class="panel"><table><tr><th>종목</th><th>신호일</th><th>결과</th><th>보유</th><th>수익</th></tr>
+      ${done.map((r) => `<tr><td><a href="${yahoo(r.s)}" target="_blank" style="color:inherit">${r.s}</a></td><td>${r.d.slice(5)}</td>
+      <td><span class="b ${r.st === "익절" ? "ok" : r.st === "손절" ? "bad" : ""}">${r.st}</span></td><td>${r.days}일</td><td>${pct(r.ret)}</td></tr>`).join("")}
+      </table></div>` : `<div class="empty">아직 끝난 신호 없음</div>`;
+  $("#main").innerHTML = h;
+}
+
+async function boot() {
+  D = await getJSON("data/data.json", null);
+  LIVE = await getJSON("data/live.json", {q: {}});
+  if (!D) { $("#main").innerHTML = `<div class="empty">아직 자료가 없습니다. 첫 갱신 후 표시됩니다.</div>`; $("#upd").textContent = "자료 없음"; return; }
+  $("#upd").textContent = `신호 ${kst(D.updated)} · 현재가 ${kst(LIVE.t)} 갱신 (한국)`;
+  render();
+}
+boot();
+setInterval(async () => { LIVE = await getJSON("data/live.json", LIVE); if (D) render(); }, 5 * 60e3);
+</script>
+</body>
+</html>
