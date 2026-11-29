@@ -203,7 +203,9 @@ def compute(data, uni, st):
             "bt": st["bt"], "recent": recent, "watch": watch, "live_summary": summ}
 
 
-def live_quotes(symbols):
+def live_quotes(symbols, ref=None):
+    """ref: 종목별 마지막 종가 — 5분봉 이상치(종가와 15% 넘게 차이)는 버림"""
+    ref = ref or {}
     import yfinance as yf
     if not symbols:
         save("live.json", {"t": datetime.now(timezone.utc).isoformat(timespec="minutes"), "q": {}})
@@ -222,16 +224,21 @@ def live_quotes(symbols):
         ts = col.index[-1].tz_convert(ET)
         hm = ts.hour * 60 + ts.minute
         sess = "프리마켓" if hm < 570 else "장중" if hm < 960 else "애프터마켓"
-        q[s] = [round(float(col.iloc[-1]), 2), ts.strftime("%m/%d %H:%M"), sess]
+        v = float(col.iloc[-1])
+        if s in ref and ref[s] and abs(v / ref[s] - 1) > 0.15:
+            print("이상 시세 제외", s, v, ref[s])
+            continue
+        q[s] = [round(v, 2), ts.strftime("%m/%d %H:%M"), sess]
     save("live.json", {"t": datetime.now(timezone.utc).isoformat(timespec="minutes"), "q": q})
     print(f"live: {len(q)}")
 
 
 def tracked_symbols(d):
-    out = set()
+    """{종목: 마지막 종가}"""
+    out = {}
     for st in d.get("strategies", []):
-        out |= {r["s"] for r in st["watch"]}
-        out |= {r["s"] for r in st["recent"] if r["st"] in ("대기", "보유")}
+        out.update({r["s"]: r["c"] for r in st["watch"]})
+        out.update({r["s"]: (r.get("px") or r.get("c")) for r in st["recent"] if r["st"] in ("대기", "보유")})
     return out
 
 
@@ -253,6 +260,7 @@ if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv) > 1 else "full"
     d = full() if mode == "full" else load("data.json", {})
     try:
-        live_quotes(tracked_symbols(d))
+        ref = tracked_symbols(d)
+        live_quotes(set(ref), ref)
     except Exception as e:
         print("live 실패", e)
